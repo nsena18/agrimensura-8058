@@ -1,0 +1,17 @@
+{{ titulo }}
+
+Hola {{ usuario.first_name|default:usuario.username }},
+
+{{ mensaje }}
+
+{% if notificacion.metadatos.encomienda_numero %}Número de Encomienda: {{ notificacion.metadatos.encomienda_numero }}
+{% endif %}{% if notificacion.metadatos.estado_nuevo_nombre %}Estado/Etapa: {{ notificacion.metadatos.estado_nuevo_nombre }}
+{% endif %}Fecha: {{ fecha|date:"d/m/Y H:i" }}
+
+{% if url_accion %}Para ver más detalles, visite: {{ url_accion }}
+{% endif %}
+Por favor, revise el sistema para más información y tome las acciones necesarias.
+
+---
+Sistema de Gestión de Agrimensura
+Este es un mensaje automático, por favor no responda a este email.

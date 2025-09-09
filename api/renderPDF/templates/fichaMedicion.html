@@ -1,0 +1,142 @@
+{% load static%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="ie=edge">
+    <title>Ficha de Medición</title>
+    
+    <style>
+        th {
+            border: 2px solid black;
+            border-collapse: collapse;
+            margin: 5px;
+            padding-top: 5px;
+            padding-bottom: 2px;
+            text-align: center;
+            font-size: 1em;
+        }
+        td {
+            border: 1px solid black;
+            border-collapse: collapse;
+            margin: 5px;
+            padding-top: 5px;
+            padding-bottom: 3px;
+            padding-left: 1px;
+            text-align: left;
+            
+        }
+        span {
+            font-weight: 'bold';
+        }
+        h1 {
+            margin:auto;
+            font-size: 2em;
+        }
+        body {
+            font-size: 1.2em;
+        }
+        .currency{
+            text-align:right !important
+        }
+    </style>
+</head>
+<body>
+    <h1>Ficha de medición</h1>
+
+    <table style="width:100%">
+        <tbody>
+            <tr>
+                <th style="width: 10%">Fecha</th>
+                <th style="width: 56%">Tipo de Encomienda</th>
+                <th style="width: 13%">Presupuesto</th>
+                <th style="width: 8%">Codigo</th>
+                <th style="width: 13%">Nro Orden</th>
+            </tr>    
+            <tr>
+                <td style="width: 10%">{{data.fechaIngreso}}</td>
+                <td style="width: 56%">{{data.tipoEncomienda}}</td>
+                <td style="width: 13%">{{data.nroPresupuesto}}</td>
+                <td style="width: 8%">{{data.codigo}}</td>
+                <td style="width: 13%">{{data.nroOrden}}</td>
+            </tr>
+        </tbody>
+    </table>
+    <table style="width:100%">
+        <tbody>
+            <tr>
+                <th style="width:50%">Comitentes</th>
+                <th style="width:50%">Teléfonos</th>
+            </tr>
+            <tr>
+                <td style="width:50%">{{data.comitente}}</td>
+                <td style="width:50%">{{data.telefonos}}</td>
+            </tr>
+        </tbody>
+    </table>
+    <table style="width:100%">
+        <tbody>
+            <tr>
+                <th style="width:33.33%">Estado de Lote</th>
+                <th style="width:33.33%">Situacion de Lote</th>
+                <th style="width:33.33%">Estado de Deuda</th>
+            </tr>
+            <tr style="min-height: 28px">
+                <td style="width:33.33%">{{data.estadoLote}}</td>
+                <td style="width:33.33%">{{data.situacionLote}}</td>
+                <td style="width:33.33%" class="currency">$ {{data.estadoDeDeuda}}</td>
+            </tr>
+        </tbody>
+    </table>
+    <table style="width:100%">
+        <tbody>
+            <tr>
+                <th style="width:12.5%">Circ.</th>
+                <th style="width:12.5%">Sector</th>
+                <th style="width:12.5%">Fracción</th>
+                <th style="width:12.5%">Quinta</th>
+                <th style="width:12.5%">Macizo</th>
+                <th style="width:12.5%">Manzana</th>
+                <th style="width:12.5%">Lote</th>
+                <th style="width:12.5%">Parcela</th>
+            </tr>
+            <tr style="min-height: 28px">
+                <td style="width:12.5%">{{data.circunscripcion}}</td>
+                <td style="width:12.5%">{{data.sector}}</td>
+                <td style="width:12.5%">{{data.fraccion}}</td>
+                <td style="width:12.5%">{{data.quinta}}</td>
+                <td style="width:12.5%">{{data.macizo}}</td>
+                <td style="width:12.5%">{{data.manzana}}</td>
+                <td style="width:12.5%">{{data.lote}}</td>
+                <td style="width:12.5%">{{data.parcela}}</td>
+            </tr>
+        </tbody>
+    </table>
+    <table style="width:100%">
+        <tbody>
+            <tr>
+                <th style="width: 20%">Direccion</th>
+                <td>{{data.direccion}}</td>
+            </tr>
+        </tbody>
+    </table>
+    <table style="width:100%">
+        <tbody>
+            <tr>
+                <td style="height: 500px; width: 100%;"></td>
+            </tr>
+        </tbody>
+    </table>
+    <table style="width:100%">
+        <tbody>
+            
+            <tr>
+                <td><span>Observación: </span>{{data.observaciones}}</td>
+            </tr>
+        </tbody>
+    </table>
+    
+
+</body>
+</html>

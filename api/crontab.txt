@@ -1,0 +1,4 @@
+
+39 02 * * * /root/Devos/unbc/Agrimensura-back/.venv/bin/python /root/Devos/unbc/Agrimensura-back/api/manage.py crontab run 573d33b178ce82281ca77c06c0843bd8 # django-cronjobs for api
+0 0  * * * /root/Devos/unbc/Agrimensura-back/.venv/bin/python /root/Devos/unbc/Agrimensura-back/api/manage.py crontab run 09beb7ce79ead4a9e956ec9a14b23933 # django-cronjobs for api
+0 0  * * * /root/Devos/unbc/Agrimensura-back/.venv/bin/python /root/Devos/unbc/Agrimensura-back/api/manage.py crontab run 7bd413b42a97269271c53e19a1c0acc9 # django-cronjobs for api

@@ -1,0 +1,22 @@
+services:
+    pqsql:
+        image: postgres:17
+        container_name: agrimensura-postgres
+        environment:
+            POSTGRES_USER: agrimensura
+            POSTGRES_PASSWORD: agrimensura
+            POSTGRES_DB: agrimensura_db
+        ports:
+            - "5432:5432"
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        restart: unless-stopped  # Reiniciar automáticamente
+
+volumes:
+    postgres_data:
+        driver: local
+        driver_opts:
+            type: none
+            device: /opt/agrimensura/postgresql/data
+            o: bind
+

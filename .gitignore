@@ -1,0 +1,21 @@
+# Entornos virtuales
+venv/
+.venv/
+postgresql/
+# Archivos de configuración del editor
+.vscode/
+
+# Archivos compilados de Python
+__pycache__/
+
+# Archivos estáticos generados automáticamente
+api/static/admin/
+api/static/cliente/
+api/media/
+api/staticfiles/public/
+
+# Carpetas de proyectos (si no deben ser versionadas)
+panel/
+panelcliente/
+
+media
