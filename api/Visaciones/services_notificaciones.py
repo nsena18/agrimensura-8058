@@ -4,6 +4,7 @@ from django.conf import settings
 from django.utils import timezone
 from django.template.loader import render_to_string
 from django.urls import reverse
+from datetime import datetime
 from .models_notificaciones import Notificacion, TipoNotificacion, EstadoNotificacion, ConfiguracionNotificacion
 from .models import VisacionEncomienda, VisacionesEstadosPlantillas, ControlEstado
 from Expedientes.models import EncomiendaProfesional, EstadosEncomienda
@@ -274,46 +275,34 @@ class ServicioNotificaciones:
     def notificar_cambio_estado_visacion(visacion_encomienda, estado_anterior, estado_nuevo):
         """
         Notifica cuando cambia el estado de una visación
+        Envía notificación a la entidad configurada en la plantilla de visación
         """
         try:
-            # Obtener el colaborador del nuevo estado
-            colaborador = estado_nuevo.colaborador
+            plantilla_visacion = visacion_encomienda.estadosplantillas
             
-            if not colaborador:
-                logger.info(f"Estado {estado_nuevo.nombre} no tiene colaborador asignado")
+            # ✅ NOTIFICAR A LA ENTIDAD (no al colaborador)
+            entidad_destinataria = plantilla_visacion.comitentesentidades
+            
+            if not entidad_destinataria or not entidad_destinataria.email:
+                logger.info(f"Plantilla {plantilla_visacion.nombre} no tiene entidad destinataria con email configurado")
                 return
             
-            # Crear título y mensaje
-            titulo = f"Nueva Visación Asignada - {estado_nuevo.nombre}"
-            mensaje = (
-                f"Se le ha asignado una nueva visación en estado '{estado_nuevo.nombre}'. "
-                f"Encomienda: {visacion_encomienda.encomiendaprofesional.nroOrden or 'Sin número'} "
-                f"- {visacion_encomienda.encomiendaprofesional.comitente.nombre if visacion_encomienda.encomiendaprofesional.comitente else 'Sin comitente'}"
-            )
+            # ✅ VERIFICAR SI ESTÁ ACTIVA LA NOTIFICACIÓN
+            if not plantilla_visacion.activemail:
+                logger.info(f"Notificaciones de cambio de estado desactivadas para plantilla {plantilla_visacion.nombre}")
+                return
+                
+            # ✅ VERIFICAR SI TIENE PLANTILLA DE CORREO CONFIGURADA
+            if not plantilla_visacion.plantilla:
+                logger.warning(f"Plantilla {plantilla_visacion.nombre} no tiene template de email configurado")
+                # Enviar notificación estándar sin template personalizado
+                return ServicioNotificaciones._enviar_notificacion_entidad_estandar(
+                    visacion_encomienda, estado_anterior, estado_nuevo, entidad_destinataria
+                )
             
-            # URL de acción (opcional)
-            url_accion = f"/visaciones/encomienda/{visacion_encomienda.id}/"
-            
-            # Metadatos adicionales
-            metadatos = {
-                'estado_anterior_id': estado_anterior.id if estado_anterior else None,
-                'estado_anterior_nombre': estado_anterior.nombre if estado_anterior else None,
-                'estado_nuevo_id': estado_nuevo.id,
-                'estado_nuevo_nombre': estado_nuevo.nombre,
-                'encomienda_id': visacion_encomienda.encomiendaprofesional.id,
-                'encomienda_numero': visacion_encomienda.encomiendaprofesional.nroOrden,
-            }
-            
-            # Crear notificación
-            return ServicioNotificaciones.crear_notificacion(
-                usuario_destinatario=colaborador,
-                tipo=TipoNotificacion.CAMBIO_ESTADO_VISACION,
-                titulo=titulo,
-                mensaje=mensaje,
-                visacion_encomienda=visacion_encomienda,
-                estado_plantilla=estado_nuevo,
-                url_accion=url_accion,
-                metadatos=metadatos
+            # ✅ ENVIAR CON TEMPLATE PERSONALIZADO
+            return ServicioNotificaciones._enviar_notificacion_entidad_con_template(
+                visacion_encomienda, estado_anterior, estado_nuevo, entidad_destinataria, plantilla_visacion
             )
             
         except Exception as e:
@@ -529,6 +518,120 @@ class ServicioNotificaciones:
         except Exception as e:
             logger.error(f"Error en notificar_caducidad_visaciones: {str(e)}")
             return 0
+    
+    @staticmethod
+    def _enviar_notificacion_entidad_estandar(visacion_encomienda, estado_anterior, estado_nuevo, entidad_destinataria):
+        """
+        Envía notificación estándar a la entidad sin template personalizado
+        """
+        from django.core.mail import send_mail
+        
+        try:
+            # Preparar datos del mensaje
+            encomienda = visacion_encomienda.encomiendaprofesional
+            comitente_nombre = ""
+            if encomienda.comitente:
+                comitente_nombre = f"{encomienda.comitente.apellido} {encomienda.comitente.nombre}"
+            
+            # Crear mensaje
+            asunto = f"[Agrimensura] Cambio de Estado de Visación - {estado_nuevo.nombre}"
+            mensaje = f"""
+Estimado/a {entidad_destinataria.nombre},
+
+Le informamos que la visación de la encomienda ha cambiado de estado:
+
+• Estado anterior: {estado_anterior.nombre if estado_anterior else 'N/A'}
+• Estado actual: {estado_nuevo.nombre}
+• Número de Orden: {encomienda.nroOrden or 'Sin número'}
+• Comitente: {comitente_nombre or 'No especificado'}
+• Expediente: {visacion_encomienda.nro_expediente or 'N/A'}
+• Fecha: {datetime.now().strftime(FORMATO_FECHA_DIA_MES_ANO)}
+
+Atentamente,
+Sistema de Agrimensura
+            """.strip()
+            
+            # Enviar email
+            send_mail(
+                subject=asunto,
+                message=mensaje,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[entidad_destinataria.email],
+                fail_silently=False,
+            )
+            
+            logger.info(f"Notificación estándar de cambio de estado enviada a {entidad_destinataria.email}")
+            return True
+            
+        except Exception as e:
+            logger.error(f"Error enviando notificación estándar de cambio de estado: {str(e)}")
+            return False
+    
+    @staticmethod
+    def _enviar_notificacion_entidad_con_template(visacion_encomienda, estado_anterior, estado_nuevo, entidad_destinataria, plantilla_visacion):
+        """
+        Envía notificación a la entidad usando la plantilla de correo personalizada
+        """
+        from Mails.models import Plantillas
+        from Mails.functions import RellenarPlantilla
+        from django.core.mail import send_mail
+        
+        try:
+            # Obtener la plantilla de correo
+            plantilla_correo = plantilla_visacion.plantilla
+            
+            # Preparar datos para la plantilla
+            encomienda = visacion_encomienda.encomiendaprofesional
+            comitente_nombre = ""
+            if encomienda.comitente:
+                comitente_nombre = f"{encomienda.comitente.apellido} {encomienda.comitente.nombre}"
+            
+            fecha_hoy = datetime.now().date()
+            
+            dict_plantilla = {
+                'nombre': entidad_destinataria.nombre,
+                'entidad': entidad_destinataria.nombre,
+                'estado_anterior': estado_anterior.nombre if estado_anterior else 'N/A',
+                'estado_nuevo': estado_nuevo.nombre,
+                'plantilla_visacion': plantilla_visacion.nombre,
+                'nro_orden': encomienda.nroOrden or 'Sin número',
+                'comitente_nombre': comitente_nombre or 'No especificado',
+                'nro_expediente': visacion_encomienda.nro_expediente or 'N/A',
+                'fecha_hoy': fecha_hoy.strftime(FORMATO_FECHA_DIA_MES_ANO),
+                'estado_actual': estado_nuevo.nombre,
+            }
+            
+            # Agregar fechas de la visación si están disponibles
+            if visacion_encomienda.fechaestimacion:
+                dict_plantilla['fecha_estimacion'] = visacion_encomienda.fechaestimacion.strftime(FORMATO_FECHA_DIA_MES_ANO)
+            if visacion_encomienda.fechacaducidad:
+                dict_plantilla['fecha_caducidad'] = visacion_encomienda.fechacaducidad.strftime(FORMATO_FECHA_DIA_MES_ANO)
+            
+            # Renderizar la plantilla HTML
+            contenido_html = RellenarPlantilla(plantilla_correo, dict_plantilla)
+            
+            # Obtener el asunto de la plantilla o usar uno por defecto
+            asunto = plantilla_correo.asunto if hasattr(plantilla_correo, 'asunto') and plantilla_correo.asunto else f"[Agrimensura] Cambio de Estado de Visación - {estado_nuevo.nombre}"
+            
+            # Enviar email con la plantilla personalizada
+            send_mail(
+                subject=asunto,
+                message=f"Cambio de estado de visación de {estado_anterior.nombre if estado_anterior else 'N/A'} a {estado_nuevo.nombre}",  # Texto plano como fallback
+                html_message=contenido_html,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[entidad_destinataria.email],
+                fail_silently=False,
+            )
+            
+            logger.info(f"Notificación con plantilla personalizada de cambio de estado enviada a {entidad_destinataria.email}")
+            return True
+            
+        except Exception as e:
+            logger.error(f"Error enviando notificación con plantilla personalizada: {str(e)}. Intentando con notificación estándar.")
+            # Fallback a notificación estándar
+            return ServicioNotificaciones._enviar_notificacion_entidad_estandar(
+                visacion_encomienda, estado_anterior, estado_nuevo, entidad_destinataria
+            )
     
     @staticmethod
     def _obtener_usuarios_con_permiso_notificaciones():

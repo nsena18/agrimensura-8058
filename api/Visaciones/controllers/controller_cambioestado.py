@@ -12,6 +12,7 @@ from django.db.models import F, Value
 from django.db.models.functions import Concat
 
 from django.db import transaction
+from datetime import datetime, timedelta
 import logging
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,9 @@ def CambioEstado(id, data, archivoAdjunto, estado_id):
             if estado_anterior.nombre == 'Creado':
                 if nuevo_estado.nombre.lower() != 'inicio':
                     raise ValueError("Desde el estado 'Creado' solo se puede cambiar al estado 'inicio'")
+                
+                # ✅ CALCULAR FECHAS cuando cambia de "Creado" a "Iniciada"
+                _calcular_fechas_visacion(obj)
             
             obj.controlestados = nuevo_estado
             obj.save()
@@ -91,3 +95,45 @@ def getArchivoAdjuntoCE(id):
         return ObservacionVisacion.objects.get(id=id).archivo
     else:
         raise ObjectDoesNotExist(id)
+
+
+def _calcular_fechas_visacion(visacion_obj):
+    """
+    Calcula fechacaducidad y fechaestimacion cuando una visación cambia de "Creado" a "Iniciada"
+    según los días configurados en la plantilla de visación
+    """
+    try:
+        plantilla_visacion = visacion_obj.estadosplantillas
+        fecha_hoy = datetime.now().date()
+        
+        # Calcular fecha de estimación
+        if plantilla_visacion.diasestimados:
+            visacion_obj.fechaestimacion = fecha_hoy + timedelta(days=plantilla_visacion.diasestimados)
+            logger.info(f"Fecha de estimación calculada: {visacion_obj.fechaestimacion} (+{plantilla_visacion.diasestimados} días)")
+        else:
+            logger.warning(f"Plantilla {plantilla_visacion.id} no tiene días estimados configurados")
+        
+        # Calcular fecha de caducidad
+        if plantilla_visacion.diascaducidad:
+            visacion_obj.fechacaducidad = fecha_hoy + timedelta(days=plantilla_visacion.diascaducidad)
+            logger.info(f"Fecha de caducidad calculada: {visacion_obj.fechacaducidad} (+{plantilla_visacion.diascaducidad} días)")
+        else:
+            # Usar valor por defecto de 365 días si no está configurado
+            visacion_obj.fechacaducidad = fecha_hoy + timedelta(days=365)
+            logger.warning(f"Plantilla {plantilla_visacion.id} no tiene días de caducidad configurados, usando 365 días por defecto")
+        
+        # Validar que fechacaducidad > fechaestimacion
+        if visacion_obj.fechaestimacion and visacion_obj.fechacaducidad:
+            if visacion_obj.fechacaducidad <= visacion_obj.fechaestimacion:
+                # Ajustar fecha de caducidad para que sea posterior
+                visacion_obj.fechacaducidad = visacion_obj.fechaestimacion + timedelta(days=30)
+                logger.warning(f"Ajustada fecha de caducidad para que sea posterior a estimación: {visacion_obj.fechacaducidad}")
+        
+        # Guardar solo los campos de fecha
+        visacion_obj.save(update_fields=['fechaestimacion', 'fechacaducidad'])
+        
+        logger.info(f"Fechas calculadas para visación {visacion_obj.id}: estimación={visacion_obj.fechaestimacion}, caducidad={visacion_obj.fechacaducidad}")
+        
+    except Exception as e:
+        logger.error(f"Error calculando fechas para visación {visacion_obj.id}: {str(e)}")
+        # No fallar la transacción principal por este error
