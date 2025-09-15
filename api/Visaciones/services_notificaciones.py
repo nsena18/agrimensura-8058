@@ -11,6 +11,9 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# Constantes
+FORMATO_FECHA_DIA_MES_ANO = '%d/%m/%Y'
+
 
 class ServicioNotificaciones:
     """
@@ -93,7 +96,7 @@ class ServicioNotificaciones:
         """
         Obtiene o crea la configuración de notificaciones del usuario
         """
-        config, created = ConfiguracionNotificacion.objects.get_or_create(
+        config, _ = ConfiguracionNotificacion.objects.get_or_create(
             usuario=usuario,
             defaults={
                 'notificar_cambio_estado_visacion': True,
@@ -132,36 +135,140 @@ class ServicioNotificaciones:
                 logger.warning(f"Usuario {usuario.username} no tiene email configurado")
                 return
             
-            # Preparar contexto para el template
-            contexto = {
-                'usuario': usuario,
-                'notificacion': notificacion,
+            # Verificar si es una notificación de caducidad con plantilla personalizada
+            plantilla_correo_id = None
+            if (notificacion.tipo == TipoNotificacion.CADUCIDAD_VISACION and 
+                notificacion.metadatos and 
+                'plantilla_correo_id' in notificacion.metadatos):
+                plantilla_correo_id = notificacion.metadatos.get('plantilla_correo_id')
+            
+            if plantilla_correo_id:
+                # Usar plantilla personalizada de correo para caducidad
+                ServicioNotificaciones._enviar_email_plantilla_personalizada(notificacion, plantilla_correo_id)
+            else:
+                # Usar plantilla estándar del sistema
+                ServicioNotificaciones._enviar_email_estandar(notificacion)
+            
+        except Exception as e:
+            logger.error(f"Error enviando email para notificación {notificacion.id}: {str(e)}")
+            raise
+    
+    @staticmethod
+    def _enviar_email_estandar(notificacion):
+        """
+        Envía email usando la plantilla estándar del sistema
+        """
+        usuario = notificacion.usuario_destinatario
+        
+        # Preparar contexto para el template
+        contexto = {
+            'usuario': usuario,
+            'notificacion': notificacion,
+            'titulo': notificacion.titulo,
+            'mensaje': notificacion.mensaje,
+            'url_accion': notificacion.url_accion,
+            'fecha': notificacion.fecha_creacion,
+        }
+        
+        # Renderizar el template de email
+        asunto = f"[Agrimensura] {notificacion.titulo}"
+        mensaje_html = render_to_string('emails/notificacion.html', contexto)
+        mensaje_texto = render_to_string('emails/notificacion.txt', contexto)
+        
+        # Enviar email
+        send_mail(
+            subject=asunto,
+            message=mensaje_texto,
+            html_message=mensaje_html,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[usuario.email],
+            fail_silently=False,
+        )
+        
+        logger.info(f"Email estándar enviado a {usuario.email} para notificación {notificacion.id}")
+    
+    @staticmethod
+    def _enviar_email_plantilla_personalizada(notificacion, plantilla_correo_id):
+        """
+        Envía email usando la plantilla personalizada configurada en la visación
+        """
+        from Mails.models import Plantillas
+        from Mails.functions import RellenarPlantilla
+        
+        usuario = notificacion.usuario_destinatario
+        
+        try:
+            # Obtener la plantilla de correo
+            plantilla_correo = Plantillas.objects.get(id=plantilla_correo_id)
+            
+            # Preparar datos para la plantilla personalizada
+            dict_plantilla = {
+                'nombre': f"{usuario.first_name} {usuario.last_name}".strip() or usuario.username,
+                'usuario': usuario.username,
                 'titulo': notificacion.titulo,
                 'mensaje': notificacion.mensaje,
-                'url_accion': notificacion.url_accion,
-                'fecha': notificacion.fecha_creacion,
+                'fecha': notificacion.fecha_creacion.strftime('%d/%m/%Y %H:%M'),
             }
             
-            # Renderizar el template de email
-            asunto = f"[Agrimensura] {notificacion.titulo}"
-            mensaje_html = render_to_string('emails/notificacion.html', contexto)
-            mensaje_texto = render_to_string('emails/notificacion.txt', contexto)
+            # Agregar metadatos específicos de la visación si están disponibles
+            if notificacion.metadatos:
+                # Datos específicos de caducidad
+                if 'dias_restantes' in notificacion.metadatos:
+                    dict_plantilla['dias_restantes'] = notificacion.metadatos['dias_restantes']
+                if 'fecha_caducidad' in notificacion.metadatos:
+                    from datetime import datetime
+                    fecha_caducidad = datetime.fromisoformat(notificacion.metadatos['fecha_caducidad']).date()
+                    dict_plantilla['fecha_caducidad'] = fecha_caducidad.strftime(FORMATO_FECHA_DIA_MES_ANO)
+                if 'plantilla_visacion_nombre' in notificacion.metadatos:
+                    dict_plantilla['plantilla_visacion'] = notificacion.metadatos['plantilla_visacion_nombre']
+                if 'encomienda_numero' in notificacion.metadatos:
+                    dict_plantilla['nro_orden'] = notificacion.metadatos['encomienda_numero']
+                if 'nro_expediente' in notificacion.metadatos:
+                    dict_plantilla['nro_expediente'] = notificacion.metadatos['nro_expediente']
+                
+                # Datos adicionales de la encomienda y comitente
+                if notificacion.visacion_encomienda:
+                    encomienda = notificacion.visacion_encomienda.encomiendaprofesional
+                    if encomienda and encomienda.comitente:
+                        dict_plantilla['comitente_nombre'] = f"{encomienda.comitente.apellido} {encomienda.comitente.nombre}"
+                    if notificacion.visacion_encomienda.controlestados:
+                        dict_plantilla['estado_actual'] = notificacion.visacion_encomienda.controlestados.nombre
+                    
+                    # Datos de fechas
+                    fecha_hoy = datetime.now().date()
+                    dict_plantilla['fecha_hoy'] = fecha_hoy.strftime(FORMATO_FECHA_DIA_MES_ANO)
+                    
+                    if notificacion.visacion_encomienda.fechaestimacion:
+                        dict_plantilla['fecha_estimacion'] = notificacion.visacion_encomienda.fechaestimacion.strftime(FORMATO_FECHA_DIA_MES_ANO)
+                        if notificacion.visacion_encomienda.fechaestimacion < fecha_hoy:
+                            dict_plantilla['dias_retraso'] = (fecha_hoy - notificacion.visacion_encomienda.fechaestimacion).days
+                        else:
+                            dict_plantilla['dias_retraso'] = 0
             
-            # Enviar email
+            # Renderizar la plantilla HTML con los datos
+            contenido_html = RellenarPlantilla(plantilla_correo, dict_plantilla)
+            
+            # Obtener el asunto de la plantilla o usar uno por defecto
+            asunto = plantilla_correo.asunto if hasattr(plantilla_correo, 'asunto') and plantilla_correo.asunto else f"[Agrimensura] {notificacion.titulo}"
+            
+            # Enviar email con la plantilla personalizada
             send_mail(
                 subject=asunto,
-                message=mensaje_texto,
-                html_message=mensaje_html,
+                message=notificacion.mensaje,  # Texto plano como fallback
+                html_message=contenido_html,
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[usuario.email],
                 fail_silently=False,
             )
             
-            logger.info(f"Email enviado a {usuario.email} para notificación {notificacion.id}")
+            logger.info(f"Email con plantilla personalizada enviado a {usuario.email} para notificación {notificacion.id}")
             
+        except Plantillas.DoesNotExist:
+            logger.warning(f"Plantilla de correo {plantilla_correo_id} no encontrada. Usando plantilla estándar.")
+            ServicioNotificaciones._enviar_email_estandar(notificacion)
         except Exception as e:
-            logger.error(f"Error enviando email para notificación {notificacion.id}: {str(e)}")
-            raise
+            logger.error(f"Error con plantilla personalizada: {str(e)}. Usando plantilla estándar.")
+            ServicioNotificaciones._enviar_email_estandar(notificacion)
     
     @staticmethod
     def notificar_cambio_estado_visacion(visacion_encomienda, estado_anterior, estado_nuevo):
@@ -312,3 +419,152 @@ class ServicioNotificaciones:
             usuario_destinatario=usuario,
             estado__in=[EstadoNotificacion.PENDIENTE, EstadoNotificacion.ENVIADA]
         ).count()
+    
+    @staticmethod
+    def notificar_caducidad_visaciones():
+        """
+        Notifica a los usuarios con permisos sobre visaciones próximas a caducar
+        según la configuración de días previos en cada plantilla
+        """
+        from django.contrib.auth.models import User
+        from django.db import connection
+        from django.utils import timezone
+        from datetime import datetime
+        import logging
+        
+        logger = logging.getLogger(__name__)
+        
+        try:
+            # Obtener usuarios con permiso visaciones_notification
+            usuarios_con_permiso = ServicioNotificaciones._obtener_usuarios_con_permiso_notificaciones()
+            
+            if not usuarios_con_permiso:
+                logger.info("No se encontraron usuarios con permiso visaciones_notification")
+                return
+            
+            # Obtener visaciones próximas a caducar
+            fecha_hoy = datetime.now().date()
+            
+            visaciones_por_caducar = VisacionEncomienda.objects.filter(
+                fechacaducidad__gt=fecha_hoy,
+                estadosplantillas__caducidad_notificacion_interno_active=True,
+                estadosplantillas__caducidad_plantilla_id__isnull=False,
+                estadosplantillas__caducidad_dias_previos__isnull=False
+            ).select_related(
+                'estadosplantillas',
+                'estadosplantillas__caducidad_plantilla_id',
+                'encomiendaprofesional__comitente',
+                'controlestados'
+            )
+            
+            logger.info(f"Se encontraron {visaciones_por_caducar.count()} visaciones próximas a caducar")
+            
+            notificaciones_enviadas = 0
+            
+            for visacion_item in visaciones_por_caducar:
+                plantilla_visacion = visacion_item.estadosplantillas
+                
+                # Calcular días restantes hasta caducidad
+                dias_restantes = (visacion_item.fechacaducidad - fecha_hoy).days
+                dias_previos_configurados = plantilla_visacion.caducidad_dias_previos or 0
+                
+                # Solo notificar si coincide con los días previos configurados
+                if dias_restantes != dias_previos_configurados:
+                    continue
+                
+                logger.info(f"Notificando caducidad para visación {visacion_item.id} - {dias_restantes} días restantes")
+                
+                # Preparar datos para el mensaje
+                encomienda = visacion_item.encomiendaprofesional
+                comitente_nombre = ""
+                if encomienda.comitente:
+                    comitente_nombre = f"{encomienda.comitente.apellido} {encomienda.comitente.nombre}"
+                
+                titulo = f"Visación próxima a caducar - {plantilla_visacion.nombre}"
+                mensaje = (
+                    f"La visación en estado '{plantilla_visacion.nombre}' está próxima a caducar en {dias_restantes} días.\n\n"
+                    f"Detalles:\n"
+                    f"- Número de Orden: {encomienda.nroOrden or 'Sin número'}\n"
+                    f"- Comitente: {comitente_nombre or 'No especificado'}\n"
+                    f"- Expediente: {visacion_item.nro_expediente or 'N/A'}\n"
+                    f"- Estado Actual: {visacion_item.controlestados.nombre if visacion_item.controlestados else 'N/A'}\n"
+                    f"- Fecha de Caducidad: {visacion_item.fechacaducidad.strftime(FORMATO_FECHA_DIA_MES_ANO)}\n"
+                    f"- Días Restantes: {dias_restantes}"
+                )
+                
+                url_accion = f"/visaciones/encomienda/{visacion_item.id}/"
+                
+                # Metadatos adicionales
+                metadatos = {
+                    'dias_restantes': dias_restantes,
+                    'fecha_caducidad': visacion_item.fechacaducidad.isoformat(),
+                    'plantilla_visacion_id': plantilla_visacion.id,
+                    'plantilla_visacion_nombre': plantilla_visacion.nombre,
+                    'encomienda_id': encomienda.id,
+                    'encomienda_numero': encomienda.nroOrden,
+                    'nro_expediente': visacion_item.nro_expediente,
+                    'plantilla_correo_id': plantilla_visacion.caducidad_plantilla_id.id if plantilla_visacion.caducidad_plantilla_id else None
+                }
+                
+                # Enviar notificación a cada usuario con permisos
+                for usuario in usuarios_con_permiso:
+                    notificacion = ServicioNotificaciones.crear_notificacion(
+                        usuario_destinatario=usuario,
+                        tipo=TipoNotificacion.CADUCIDAD_VISACION,
+                        titulo=titulo,
+                        mensaje=mensaje,
+                        visacion_encomienda=visacion_item,
+                        estado_plantilla=plantilla_visacion,
+                        url_accion=url_accion,
+                        metadatos=metadatos
+                    )
+                    
+                    if notificacion:
+                        notificaciones_enviadas += 1
+                        logger.info(f"Notificación de caducidad enviada a {usuario.username} para visación {visacion_item.id}")
+            
+            logger.info(f"Proceso de notificaciones de caducidad completado. {notificaciones_enviadas} notificaciones enviadas.")
+            return notificaciones_enviadas
+            
+        except Exception as e:
+            logger.error(f"Error en notificar_caducidad_visaciones: {str(e)}")
+            return 0
+    
+    @staticmethod
+    def _obtener_usuarios_con_permiso_notificaciones():
+        """
+        Obtiene los usuarios activos con permiso visaciones_notification
+        """
+        from django.contrib.auth.models import User
+        from django.db import connection
+        
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    SELECT DISTINCT u.id
+                    FROM auth_user u
+                    INNER JOIN users_perfil up ON u.id = up.user_id
+                    INNER JOIN users_perfil_permisos upp ON up.id = upp.perfil_id
+                    INNER JOIN users_permisos uper ON upp.permisos_id = uper.id
+                    WHERE u.is_active = true
+                    AND uper.nombre = 'visaciones_notificacion'
+                """)
+                user_ids = [row[0] for row in cursor.fetchall()]
+            
+            # Obtener objetos User
+            usuarios = User.objects.filter(id__in=user_ids)
+            return list(usuarios)
+            
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error obteniendo usuarios con permiso: {str(e)}")
+            return []
+
+
+# Función para usar en cron jobs
+def notificar_caducidad_visaciones_cron():
+    """
+    Función wrapper para usar en cron jobs
+    """
+    return ServicioNotificaciones.notificar_caducidad_visaciones()

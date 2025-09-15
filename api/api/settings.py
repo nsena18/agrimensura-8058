@@ -9,7 +9,7 @@ DEBUG = True
 
 
 # HOST_IP = 'sistemas.agrimensuragarcia.com.ar'
-HOST_IP = '51.79.52.196:8002'
+HOST_IP = '127.0.0.1:8002'
 SITE_URL = 'http://51.79.52.196:8002'
 
 MEDIA_URL = '/media/'
@@ -171,7 +171,7 @@ CRONJOBS = [
     # ('05 03 * * *', 'Mipanel.controllers.controller_eventoscalendar.SendMailAvisoEvento'),
     ('39 02 * * *', 'Visaciones.controllers.controller_visacionesencomienda.sendEmailVisacionEstimadoVencida'),
     ('0 0  * * *', 'Visaciones.controllers.controller_visacionesencomienda.testEmailConTLS'),
-    ('0 0  * * *', 'Visaciones.controllers.controller_visacionesencomienda.SendEmailVisacionPorCaducar')
+    ('30 08 * * *', 'Visaciones.services_notificaciones.notificar_caducidad_visaciones_cron')
 ]
 
 "Importar configuraciones locales si están presentes (para entornos de desarrollo)"
