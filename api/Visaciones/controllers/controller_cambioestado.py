@@ -26,6 +26,12 @@ def CambioEstado(id, data, archivoAdjunto, estado_id):
             
             # Cambiar al nuevo estado
             nuevo_estado = ControlEstado.objects.get(id=estado_id)
+            
+            # Validar transición desde "Creado" solo a "inicio"
+            if estado_anterior.nombre == 'Creado':
+                if nuevo_estado.nombre.lower() != 'inicio':
+                    raise ValueError("Desde el estado 'Creado' solo se puede cambiar al estado 'inicio'")
+            
             obj.controlestados = nuevo_estado
             obj.save()
 

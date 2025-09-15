@@ -34,12 +34,23 @@ class TiposEntidadesSerializer(DynamicFieldsModelSerializer):
 
 class EntidadesSerializer(DynamicFieldsModelSerializer):
 
-    tipoEntidad = TiposEntidadesSerializer(read_only=True)
-    tipoEntidad_id = serializers.PrimaryKeyRelatedField(queryset=TiposEntidades.objects,write_only=True, source='tipoEntidad')
+    # Para mostrar información completa del tipo
+    tipoEntidad_obj = TiposEntidadesSerializer(source='tipoEntidad', read_only=True)
+    
+    # Para que el frontend pueda hacer: tipoEntidad_id = e.tipoEntidad
+    tipoEntidad = serializers.IntegerField(source='tipoEntidad.id', read_only=True)
+    
+    # Para escritura
+    tipoEntidad_id = serializers.PrimaryKeyRelatedField(
+        queryset=TiposEntidades.objects,
+        source='tipoEntidad',
+        write_only=True,
+        required=False
+    )
 
     class Meta:
         model = Entidades
-        fields = ('id', 'nombre', 'debaja','telefono','direccion','email','tipoEntidad','tipoEntidad_id')
+        fields = ('id', 'nombre', 'debaja','telefono','direccion','email','tipoEntidad','tipoEntidad_obj','tipoEntidad_id')
     
 
 class ComitentesSerializer(DynamicFieldsModelSerializer):
@@ -63,13 +74,16 @@ class ComitentesSerializer(DynamicFieldsModelSerializer):
     entidad_id = serializers.PrimaryKeyRelatedField(queryset=Entidades.objects, required=False, allow_null=True, write_only=True, source='entidad')
 
     apellido_nombre = serializers.CharField(read_only=True)
+    
+    # Campo para que el frontend pueda acceder como tipoEntidad.nombre
+    tipoEntidad = TiposEntidadesSerializer(source='entidad.tipoEntidad', read_only=True)
 
     class Meta:
         model = Comitentes
         fields = ('id', 'nombre', 'apellido', 'documento', 'telefono', 'telefono2', 'telefono3',
                     'direccion', 'provincia', 'provincia_id', 'localidad', 'localidad_id', 'categoria', 'categoria_id',
                     'profesion', 'profesion_id', 'email', 'observaciones', 'responsableIva', 'debaja', 
-                    'confirmacion', 'user', 'user_id', 'apellido_nombre', 'entidad', 'entidad_id', 'tipo')
+                    'confirmacion', 'user', 'user_id', 'apellido_nombre', 'entidad', 'entidad_id', 'tipo', 'tipoEntidad')
 
 class GestoresSerializer(DynamicFieldsModelSerializer):
     """
@@ -87,7 +101,13 @@ class GestoresSerializer(DynamicFieldsModelSerializer):
     localidad = LocalidadesSerializer(read_only=True)
     localidad_id = serializers.PrimaryKeyRelatedField(queryset=Localidades.objects, required=False, allow_null=True, write_only=True, source='localidad')
 
+    entidad = EntidadesSerializer(read_only=True)
+    entidad_id = serializers.PrimaryKeyRelatedField(queryset=Entidades.objects, required=False, allow_null=True, write_only=True, source='entidad')
+
     apellido_nombre = serializers.CharField(read_only=True)
+    
+    # Campo para que el frontend pueda acceder como tipoEntidad.nombre
+    tipoEntidad = TiposEntidadesSerializer(source='entidad.tipoEntidad', read_only=True)
 
     def create(self, validated_data):
         # Forzar tipo como 'gestor' al crear
@@ -99,7 +119,7 @@ class GestoresSerializer(DynamicFieldsModelSerializer):
         fields = ('id', 'nombre', 'apellido', 'documento', 'telefono', 'telefono2', 'telefono3',
                     'direccion', 'provincia', 'provincia_id', 'localidad', 'localidad_id', 'categoria', 'categoria_id',
                     'profesion', 'profesion_id', 'email', 'observaciones', 'responsableIva', 'debaja', 
-                    'confirmacion', 'apellido_nombre', 'tipo')
+                    'confirmacion', 'apellido_nombre', 'entidad', 'entidad_id', 'tipo', 'tipoEntidad')
 
 
 class ComitentesCtaCteSerializer(DynamicFieldsModelSerializer):

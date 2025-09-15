@@ -184,7 +184,12 @@ class VisacionEncomiendaSerializer(DynamicFieldsModelSerializer):
         source='encomiendaprofesional',
         write_only=True
     )
-    estado_id = serializers.PrimaryKeyRelatedField(
+    estado_id = serializers.IntegerField(
+        source='controlestados.id',
+        read_only=True
+    )
+    # Campo para escritura
+    estado_id_write = serializers.PrimaryKeyRelatedField(
         queryset=ControlEstado.objects.all(),
         source='controlestados',
         write_only=True,
@@ -207,6 +212,7 @@ class VisacionEncomiendaSerializer(DynamicFieldsModelSerializer):
             'fechaestimacion',
             'controlestados',
             'estado_id',
+            'estado_id_write',
             'idGrupoVisacion',
             'lista_correlativos',
             'created_at',
@@ -528,8 +534,8 @@ class ControlEstadoSerializer(DynamicFieldsModelSerializer):
         read_only_fields = ('id',)
 
     def validate_numero(self, value):
-        if value <= 0:
-            raise serializers.ValidationError("El número debe ser positivo")
+        if value < 0:
+            raise serializers.ValidationError("El número debe ser 0 o positivo")
         return value
 
     def validate(self, data):

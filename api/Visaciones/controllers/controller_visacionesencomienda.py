@@ -59,6 +59,27 @@ def Create(data):
         print('here')
         return CreateByGroup(data)
     else:
+        # SIEMPRE establecer estado "Creado" para nuevas visaciones
+        # Ignorar cualquier estado_id que venga del frontend
+        try:
+            from ..models import ControlEstado
+            estado_creado, _ = ControlEstado.objects.get_or_create(
+                numero=0,
+                defaults={
+                    'nombre': 'Creado',
+                    'es_ultimo': False,
+                    'color_texto': 'f3eeee',
+                    'color_fondo': 'f80a0a'
+                }
+            )
+            # Forzar el estado "Creado" independientemente de lo que venga del frontend
+            data['controlestados'] = estado_creado
+            # Limpiar cualquier estado_id que venga del frontend
+            if 'estado_id' in data:
+                del data['estado_id']
+        except Exception as e:
+            print(f"Error creando estado Creado: {e}")
+                
         obj = VisacionEncomienda(**data)
         obj.full_clean()
         obj.save()
@@ -123,14 +144,26 @@ def CreateByGroup(data):
 
     visaciones_creadas = []
 
-    # Establecer estado por defecto si no existe
-    if not data.get('controlestados') and not data.get('estado_id'):
-        try:
-            from ..models import ControlEstado
-            estado_previa = ControlEstado.objects.get(nombre__iexact='Previa')
-            data['controlestados'] = estado_previa
-        except ControlEstado.DoesNotExist:
-            pass
+    # SIEMPRE establecer estado "Creado" para nuevas visaciones (grupo)
+    # Ignorar cualquier estado_id que venga del frontend
+    try:
+        from ..models import ControlEstado
+        estado_creado, _ = ControlEstado.objects.get_or_create(
+            numero=0,
+            defaults={
+                'nombre': 'Creado',
+                'es_ultimo': False,
+                'color_texto': 'f3eeee',
+                'color_fondo': 'f80a0a'
+            }
+        )
+        # Forzar el estado "Creado" independientemente de lo que venga del frontend
+        data['controlestados'] = estado_creado
+        # Limpiar cualquier estado_id que venga del frontend
+        if 'estado_id' in data:
+            del data['estado_id']
+    except Exception as e:
+        print(f"Error creando estado Creado en grupo: {e}")
 
     with transaction.atomic():
         for i, relacion in enumerate(visaciones_grupo):
@@ -163,6 +196,9 @@ def CreateByGroup(data):
             # Limpiar campos que pueden causar conflictos
             if 'estado_id' in datos_visacion:
                 del datos_visacion['estado_id']
+            
+            # Asegurar que el estado "Creado" esté en cada visación individual
+            datos_visacion['controlestados'] = data['controlestados']
 
             print(f"Creando visación {i+1} con datos:", datos_visacion.keys())
 

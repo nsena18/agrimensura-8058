@@ -38,6 +38,11 @@ def Create(data):
 def Edit(id, data):
     if Exists(id):
         obj = ControlEstado.objects.get(id=id)
+        
+        # Validar que no se pueda editar el estado "Creado"
+        if obj.nombre == 'Creado':
+            raise ValueError("El estado 'Creado' no puede ser editado")
+        
         for field, value in data.items():
             setattr(obj, field, value)
         obj.full_clean()
@@ -47,7 +52,13 @@ def Edit(id, data):
         raise ObjectDoesNotExist(id)
 def Delete(id):
     if Exists(id):
-        ControlEstado.objects.get(id=id).delete()
+        obj = ControlEstado.objects.get(id=id)
+        
+        # Validar que no se pueda eliminar el estado "Creado"
+        if obj.nombre == 'Creado':
+            raise ValueError("El estado 'Creado' no puede ser eliminado")
+        
+        obj.delete()
     else:
         raise ObjectDoesNotExist(id)
 

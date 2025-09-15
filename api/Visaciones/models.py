@@ -102,10 +102,10 @@ class ControlEstado(models.Model):
     )
 
     numero = models.IntegerField(
-        validators=[MinValueValidator(1)],
+        validators=[MinValueValidator(0)],
         unique=True,
         verbose_name="Número de estado",
-        help_text="Número identificador del estado (debe ser positivo)"
+        help_text="Número identificador del estado (debe ser 0 o positivo)"
     )
 
     es_ultimo = models.BooleanField(
@@ -149,7 +149,7 @@ class ControlEstado(models.Model):
         # Estas constraints adicionales se agregarán en Django 2.2+
         constraints = [
             models.CheckConstraint(
-                check=models.Q(numero__gt=0),
+                check=models.Q(numero__gte=0),
                 name='chk_numero_positivo'
             ),
         ]
