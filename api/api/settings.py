@@ -9,7 +9,7 @@ DEBUG = True
 
 
 # HOST_IP = 'sistemas.agrimensuragarcia.com.ar'
-HOST_IP = '127.0.0.1:8002'
+HOST_IP = '51.79.52.196:8002'
 SITE_URL = 'http://51.79.52.196:8002'
 
 MEDIA_URL = '/media/'
