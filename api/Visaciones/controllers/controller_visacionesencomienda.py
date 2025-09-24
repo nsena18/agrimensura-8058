@@ -74,9 +74,11 @@ def Create(data):
             )
             # Forzar el estado "Creado" independientemente de lo que venga del frontend
             data['controlestados'] = estado_creado
-            # Limpiar cualquier estado_id que venga del frontend
+            # Limpiar cualquier estado_id que venga del frontend o plantilla
             if 'estado_id' in data:
                 del data['estado_id']
+            if 'estado_id_write' in data:
+                del data['estado_id_write']
         except Exception as e:
             print(f"Error creando estado Creado: {e}")
                 
@@ -159,9 +161,11 @@ def CreateByGroup(data):
         )
         # Forzar el estado "Creado" independientemente de lo que venga del frontend
         data['controlestados'] = estado_creado
-        # Limpiar cualquier estado_id que venga del frontend
+        # Limpiar cualquier estado_id que venga del frontend o plantilla
         if 'estado_id' in data:
             del data['estado_id']
+        if 'estado_id_write' in data:
+            del data['estado_id_write']
     except Exception as e:
         print(f"Error creando estado Creado en grupo: {e}")
 
@@ -196,6 +200,8 @@ def CreateByGroup(data):
             # Limpiar campos que pueden causar conflictos
             if 'estado_id' in datos_visacion:
                 del datos_visacion['estado_id']
+            if 'estado_id_write' in datos_visacion:
+                del datos_visacion['estado_id_write']
             
             # Asegurar que el estado "Creado" esté en cada visación individual
             datos_visacion['controlestados'] = data['controlestados']
