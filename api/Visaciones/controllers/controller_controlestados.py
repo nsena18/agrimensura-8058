@@ -63,7 +63,7 @@ def Delete(id):
         raise ObjectDoesNotExist(id)
 
 def Select(dto_drml):
-    db_query = ControlEstado.objects
+    db_query = ControlEstado.objects.exclude(nombre='Creado')
     int_total_rows = db_query.count()
     db_query = dto_drml.FilterList(db_query)
     db_query = dto_drml.SortList(db_query)

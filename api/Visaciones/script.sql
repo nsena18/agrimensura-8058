@@ -118,7 +118,7 @@ CREATE TABLE controlestados (
     es_ultimo BOOLEAN DEFAULT FALSE,
     color_texto VARCHAR(20),
     color_fondo VARCHAR(20),
-    CONSTRAINT chk_numero_positivo CHECK (numero > 0),
+    CONSTRAINT chk_numero_positivo CHECK (numero >= 0),
     CONSTRAINT uq_numero UNIQUE (numero),
     CONSTRAINT uq_nombre UNIQUE (nombre)
 );
